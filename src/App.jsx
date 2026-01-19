@@ -1,21 +1,58 @@
-import React from "react";
+import React, { useReducer } from "react";
 import SelectField from "./components/select/SelectField";
 import listOfGenreOption from "./store/genre.json";
 import listOfMoodOption from "./store/mood.json";
 
-export default function App() {
-  const [genre, setGenre] = React.useState("");
-  const [mood, setMood] = React.useState("");
-  const [level, setLevel] = React.useState("");
-  const [aiResponses, setAiResponses] = React.useState([]);
-  const [loading, setLoading] = React.useState(false);
 
-  const availableMoodBasedOnGenre = listOfMoodOption[genre];
+const initialState = {
+  genre: "",
+  mood: "",
+  level: "",
+  aiResponses: [],
+  loading: false,
+};
+
+
+function reducer(state, action) {
+  switch (action.type) {
+    case "SET_GENRE":
+      return { ...state, genre: action.payload, mood: "" };
+
+    case "SET_MOOD":
+      return { ...state, mood: action.payload };
+
+    case "SET_LEVEL":
+      return { ...state, level: action.payload };
+
+    case "FETCH_START":
+      return { ...state, loading: true };
+
+    case "FETCH_SUCCESS":
+      return {
+        ...state,
+        loading: false,
+        aiResponses: action.payload,
+      };
+
+    case "FETCH_ERROR":
+      return { ...state, loading: false };
+
+    default:
+      return state;
+  }
+}
+
+export default function App() {
+  const [state, dispatch] = useReducer(reducer, initialState);
+
+  const availableMoodBasedOnGenre =
+    listOfMoodOption[state.genre];
 
   const fetchRecommendations = async () => {
+    const { genre, mood, level } = state;
     if (!genre || !mood || !level) return;
 
-    setLoading(true);
+    dispatch({ type: "FETCH_START" });
 
     try {
       const GEMINI_API_KEY = import.meta.env.VITE_GEMINI_API_KEY;
@@ -40,13 +77,14 @@ export default function App() {
       );
 
       const data = await response.json();
-      console.log(data)
 
-      setAiResponses(data?.candidates || []);
+      dispatch({
+        type: "FETCH_SUCCESS",
+        payload: data?.candidates || [],
+      });
     } catch (error) {
       console.error("Gemini Error:", error);
-    } finally {
-      setLoading(false);
+      dispatch({ type: "FETCH_ERROR" });
     }
   };
 
@@ -56,31 +94,39 @@ export default function App() {
         placeholder="Please select a genre"
         id="genre"
         options={listOfGenreOption}
-        onSelect={setGenre}
-        value={genre}
+        value={state.genre}
+        onSelect={(value) =>
+          dispatch({ type: "SET_GENRE", payload: value })
+        }
       />
 
       <SelectField
         placeholder="Please select a mood"
         id="mood"
         options={availableMoodBasedOnGenre || []}
-        onSelect={setMood}
+        value={state.mood}
+        onSelect={(value) =>
+          dispatch({ type: "SET_MOOD", payload: value })
+        }
       />
 
       <SelectField
         placeholder="Please select a level"
         id="level"
         options={["Beginner", "Intermediate", "Expert"]}
-        onSelect={setLevel}
+        value={state.level}
+        onSelect={(value) =>
+          dispatch({ type: "SET_LEVEL", payload: value })
+        }
       />
 
-      <button onClick={fetchRecommendations} disabled={loading}>
-        {loading ? "Loading..." : "Get Recommendation"}
+      <button onClick={fetchRecommendations} disabled={state.loading}>
+        {state.loading ? "Loading..." : "Get Recommendation"}
       </button>
 
       <br /><br />
 
-      {aiResponses.map((recommend, index) => (
+      {state.aiResponses.map((recommend, index) => (
         <details key={index}>
           <summary>Recommendation {index + 1}</summary>
           <p>{recommend?.content?.parts?.[0]?.text}</p>
